@@ -6,6 +6,8 @@ Pipeline: PEFT merge_and_unload -> llama.cpp convert_hf_to_gguf (q8_0)
 Usage: python3 -I deploy_adapter.py <base_hf_dir> <adapter_dir> <ollama_name>
 """
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,7 +29,9 @@ def main() -> None:
         sys.exit(f"adapter dir not found: {adapter_dir}")
     if not os.path.isfile(CONVERTER):
         sys.exit(f"llama.cpp converter not found: {CONVERTER}")
-    if not name.replace("-", "").replace("_", "").isalnum():
+    if not shutil.which("ollama"):
+        sys.exit("ollama not found on PATH")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*(:[A-Za-z0-9._-]+)?", name):
         sys.exit(f"invalid ollama model name: {name!r}")
 
     print("[1/4] merging adapter into base (CPU)...", flush=True)
@@ -52,7 +56,7 @@ def main() -> None:
 
     print("[3/4] creating ollama model...", flush=True)
     modelfile_path = os.path.join(GGUF_DIR, f"{name}.modelfile")
-    template = ('TEMPLATE """{{ if .System }}<|system|>\n{{ .System }}{{ end }}'
+    template = ('TEMPLATE """<|endoftext|>{{ if .System }}<|system|>\n{{ .System }}{{ end }}'
                 '{{ if .Prompt }}<|user|>\n{{ .Prompt }}{{ end }}'
                 '<|assistant|>\n{{ .Response }}<|endoftext|>"""')
     with open(modelfile_path, "w") as fh:
