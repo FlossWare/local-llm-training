@@ -21,6 +21,14 @@ def main() -> None:
     if len(sys.argv) != 4:
         sys.exit("usage: deploy_adapter.py <base_hf_dir> <adapter_dir> <ollama_name>")
     base_dir, adapter_dir, name = sys.argv[1], sys.argv[2], sys.argv[3]
+    if not os.path.isdir(base_dir):
+        sys.exit(f"base model dir not found: {base_dir}")
+    if not os.path.isdir(adapter_dir):
+        sys.exit(f"adapter dir not found: {adapter_dir}")
+    if not os.path.isfile(CONVERTER):
+        sys.exit(f"llama.cpp converter not found: {CONVERTER}")
+    if not name.replace("-", "").replace("_", "").isalnum():
+        sys.exit(f"invalid ollama model name: {name!r}")
 
     print("[1/4] merging adapter into base (CPU)...", flush=True)
     model = AutoModelForCausalLM.from_pretrained(base_dir, torch_dtype=torch.bfloat16)
@@ -56,9 +64,15 @@ def main() -> None:
         sys.exit("ollama create failed")
 
     print("[4/4] smoke test...", flush=True)
-    r = subprocess.run(["ollama", "run", name,
-                        "Answer in one sentence: what is 2+2?"],
-                       capture_output=True, text=True, timeout=120)
+    try:
+        r = subprocess.run(["ollama", "run", name,
+                            "Answer in one sentence: what is 2+2?"],
+                           capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        sys.exit("smoke test timed out after 120s")
+    if r.returncode != 0:
+        print(r.stdout, r.stderr)
+        sys.exit(f"smoke test failed with returncode {r.returncode}")
     print("smoke output:", r.stdout.strip()[:200])
     print(f"DEPLOYED: {name} -> {gguf_path}")
 
